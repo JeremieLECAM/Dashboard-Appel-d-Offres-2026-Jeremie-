@@ -6770,5 +6770,92 @@ window.addEventListener('load',function(){
   };
 })();
 </script>
+
+<!-- PATCH V73 - Fonction Afficher les noms fiabilisee sur le graphique -->
+<style id="v73-show-names-style">
+  #labelBtn.names-visible{background:#FF7900!important;color:#000!important;border-color:#FF7900!important;box-shadow:0 0 0 2px rgba(255,121,0,.18)!important}
+</style>
+<script id="v73-show-names-patch">
+(function(){
+  function syncShowNamesButtonV73(){
+    const btn=document.getElementById('labelBtn');
+    if(!btn)return;
+    btn.textContent=showNames?'🙈 Masquer les noms':'👁️ Afficher les noms';
+    btn.classList.toggle('names-visible',!!showNames);
+    btn.setAttribute('aria-pressed',String(!!showNames));
+    btn.title=showNames?'Masquer les noms des entreprises sur le graphique':'Afficher les noms des entreprises sur le graphique';
+  }
+  function bindShowNamesV73(){
+    const btn=document.getElementById('labelBtn');
+    if(!btn||btn.dataset.boundV73==='1')return;
+    btn.dataset.boundV73='1';
+    btn.onclick=function(){
+      showNames=!showNames;
+      syncShowNamesButtonV73();
+      if(typeof updateChart==='function')updateChart();
+    };
+    syncShowNamesButtonV73();
+  }
+  const previousUpdateChartV73=window.updateChart;
+  window.updateChart=function(){
+    const result=previousUpdateChartV73.apply(this,arguments);
+    syncShowNamesButtonV73();
+    return result;
+  };
+  document.addEventListener('DOMContentLoaded',bindShowNamesV73);
+  window.addEventListener('load',function(){setTimeout(bindShowNamesV73,0);});
+})();
+</script>
+
+
+<!-- PATCH V74 - Option anti-chevauchement des noms -->
+<style id="v74-label-collision-style">
+  #avoidLabelOverlapBtn{border:1px solid #000;background:#fff;color:#000;border-radius:12px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer}
+  #avoidLabelOverlapBtn.active{background:#FF7900;color:#000;border-color:#FF7900;box-shadow:0 0 0 2px rgba(255,121,0,.18)}
+</style>
+<script id="v74-label-collision-patch">
+(function(){
+  let avoidLabelOverlapV74=false;
+  function installButtonV74(){
+    const bar=document.getElementById('bottomBar');
+    const labelBtn=document.getElementById('labelBtn');
+    if(!bar||!labelBtn||document.getElementById('avoidLabelOverlapBtn'))return;
+    const btn=document.createElement('button');
+    btn.id='avoidLabelOverlapBtn';btn.type='button';
+    btn.textContent='↔ Éviter chevauchement';
+    btn.title='Répartir automatiquement les noms pour limiter les chevauchements';
+    btn.setAttribute('aria-pressed','false');
+    btn.onclick=function(){avoidLabelOverlapV74=!avoidLabelOverlapV74;btn.classList.toggle('active',avoidLabelOverlapV74);btn.setAttribute('aria-pressed',String(avoidLabelOverlapV74));if(typeof updateChart==='function')updateChart();};
+    labelBtn.insertAdjacentElement('afterend',btn);
+  }
+  function spreadLabelAnnotationsV74(){
+    if(!avoidLabelOverlapV74||!showNames)return;
+    const gd=document.getElementById('chart');
+    if(!gd||!gd.layout||!Array.isArray(gd.layout.annotations))return;
+    const labels=gd.layout.annotations.filter(a=>a&&a.xref==='x'&&a.yref==='y'&&a.text&&a.text!=='Aujourd’hui');
+    if(labels.length<2)return;
+    const placed=[];
+    labels.sort((a,b)=>(Number(a.x)-Number(b.x))||(Number(a.y)-Number(b.y)));
+    const offsets=[[0,-20],[30,-22],[-30,-22],[42,0],[-42,0],[30,24],[-30,24],[0,30],[50,-35],[-50,-35],[50,35],[-50,35]];
+    labels.forEach((a,i)=>{
+      let best=offsets[i%offsets.length],bestScore=Infinity;
+      offsets.forEach(off=>{
+        const px=Number(a.x)+off[0]*0.006, py=Number(a.y)-off[1]*0.012;
+        let score=0;
+        placed.forEach(q=>{const dx=(px-q.x)/0.22,dy=(py-q.y)/0.48;score+=1/Math.max(.08,dx*dx+dy*dy);});
+        if(score<bestScore){bestScore=score;best=off;}
+      });
+      a.showarrow=true;a.arrowhead=0;a.arrowwidth=1;a.arrowcolor='rgba(0,0,0,.25)';a.ax=best[0];a.ay=best[1];a.yshift=0;
+      placed.push({x:Number(a.x)+best[0]*0.006,y:Number(a.y)-best[1]*0.012});
+    });
+    try{Plotly.relayout(gd,{annotations:gd.layout.annotations});}catch(e){}
+  }
+  const prevUpdateChartV74=window.updateChart;
+  window.updateChart=function(){const r=prevUpdateChartV74.apply(this,arguments);if(avoidLabelOverlapV74&&showNames)setTimeout(spreadLabelAnnotationsV74,0);return r;};
+  document.addEventListener('DOMContentLoaded',installButtonV74);
+  window.addEventListener('load',()=>setTimeout(installButtonV74,0));
+})();
+</script>
+
 </body>
 </html>
