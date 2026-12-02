@@ -6857,5 +6857,83 @@ window.addEventListener('load',function(){
 })();
 </script>
 
+
+<!-- PATCH V75 - Affichage noms dans le graphique + repartition optimisee -->
+<style id="v75-label-layout-style">
+  #v75ChartNameBtn{border:1px solid #000;background:#fff;color:#000;border-radius:8px;padding:5px 8px;font-size:8px;font-weight:900;cursor:pointer;margin-left:2px}
+  #v75ChartNameBtn.active{background:#FF7900;border-color:#FF7900;color:#000;box-shadow:0 0 0 2px rgba(255,121,0,.16)}
+</style>
+<script id="v75-label-layout-patch">
+(function(){
+  function installChartNameButtonV75(){
+    const bar=document.getElementById('v70ActiveFilters');
+    if(!bar||document.getElementById('v75ChartNameBtn')) return;
+    const reset=bar.querySelector('.v70-filter-reset');
+    if(!reset) return;
+    const btn=document.createElement('button');
+    btn.id='v75ChartNameBtn';btn.type='button';
+    btn.textContent='👁 Afficher les noms';
+    btn.title='Afficher ou masquer les noms autour des bulles';
+    btn.onclick=function(){showNames=!showNames;syncButtonV75();if(typeof updateChart==='function')updateChart();};
+    reset.insertAdjacentElement('afterend',btn);
+    syncButtonV75();
+  }
+  function syncButtonV75(){
+    const btn=document.getElementById('v75ChartNameBtn');if(!btn)return;
+    btn.classList.toggle('active',!!showNames);
+    btn.setAttribute('aria-pressed',String(!!showNames));
+    btn.textContent=showNames?'🙈 Masquer les noms':'👁 Afficher les noms';
+  }
+  function optimizeLabelsV75(){
+    if(!showNames)return;
+    const gd=document.getElementById('chart');
+    if(!gd||!gd.layout||!Array.isArray(gd.layout.annotations))return;
+    const labels=gd.layout.annotations.filter(a=>a&&a.xref==='x'&&a.yref==='y'&&a.text&&a.text!=='Aujourd’hui');
+    if(!labels.length)return;
+    const xr=gd.layout.xaxis&&gd.layout.xaxis.range||[2019,2028];
+    const yr=gd.layout.yaxis&&gd.layout.yaxis.range||[.55,12.45];
+    const xSpan=Math.max(.1,Math.abs(xr[1]-xr[0])),ySpan=Math.max(.1,Math.abs(yr[1]-yr[0]));
+    const candidates=[];
+    [28,38,48,58].forEach(r=>{
+      [[0,-1],[.72,-.72],[1,0],[.72,.72],[0,1],[-.72,.72],[-1,0],[-.72,-.72]].forEach(v=>candidates.push([Math.round(v[0]*r),Math.round(v[1]*r)]));
+    });
+    const placed=[];
+    labels.sort((a,b)=>Number(b.y)-Number(a.y)||Number(a.x)-Number(b.x));
+    labels.forEach((a,index)=>{
+      let best=candidates[index%candidates.length],bestScore=Infinity;
+      const chars=String(a.text).replace(/<[^>]+>/g,'').length;
+      const halfW=Math.min(.72,.10+chars*.018),halfH=.16;
+      candidates.forEach(off=>{
+        const lx=Number(a.x)+(off[0]/Math.max(600,gd.clientWidth))*xSpan;
+        const ly=Number(a.y)-(off[1]/Math.max(450,gd.clientHeight))*ySpan;
+        const box={x0:lx-halfW,x1:lx+halfW,y0:ly-halfH,y1:ly+halfH};
+        let overlap=0;
+        placed.forEach(q=>{const ox=Math.max(0,Math.min(box.x1,q.x1)-Math.max(box.x0,q.x0));const oy=Math.max(0,Math.min(box.y1,q.y1)-Math.max(box.y0,q.y0));overlap+=ox*oy*2200;});
+        const edge=(box.x0<xr[0]?200:0)+(box.x1>xr[1]?200:0)+(box.y0<yr[0]?200:0)+(box.y1>yr[1]?200:0);
+        const distance=Math.hypot(off[0],off[1])*.018;
+        const score=overlap+edge+distance;
+        if(score<bestScore){bestScore=score;best=off;}
+      });
+      a.showarrow=true;a.arrowhead=0;a.arrowsize=.35;a.arrowwidth=.8;a.arrowcolor='rgba(0,0,0,.28)';
+      a.ax=best[0];a.ay=best[1];a.yshift=0;
+      a.font={size:9,color:'#111',family:'Segoe UI,Arial'};
+      a.bgcolor='rgba(255,255,255,.94)';a.bordercolor='rgba(0,0,0,.16)';a.borderwidth=1;a.borderpad=2;
+      const lx=Number(a.x)+(best[0]/Math.max(600,gd.clientWidth))*xSpan;
+      const ly=Number(a.y)-(best[1]/Math.max(450,gd.clientHeight))*ySpan;
+      placed.push({x0:lx-halfW,x1:lx+halfW,y0:ly-halfH,y1:ly+halfH});
+    });
+    try{Plotly.relayout(gd,{annotations:gd.layout.annotations});}catch(e){}
+  }
+  const previousUpdateChartV75=window.updateChart;
+  window.updateChart=function(){
+    const r=previousUpdateChartV75.apply(this,arguments);
+    setTimeout(()=>{installChartNameButtonV75();syncButtonV75();optimizeLabelsV75();},45);
+    return r;
+  };
+  document.addEventListener('DOMContentLoaded',()=>setTimeout(installChartNameButtonV75,0));
+  window.addEventListener('load',()=>setTimeout(installChartNameButtonV75,250));
+})();
+</script>
+
 </body>
 </html>
